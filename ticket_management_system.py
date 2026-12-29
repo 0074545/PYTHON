@@ -889,3 +889,380 @@ except ValueError:
     print("Ticket 2 Fare Conversion : FAILED")
     
 
+#LAB 17 ------------------------------------------------------------------------------------------------------------->>>>
+
+
+
+import requests
+import csv
+from bs4 import BeautifulSoup
+
+
+# --------------------------------------------------
+# PART 1: FETCH WEBSITE
+# --------------------------------------------------
+
+url = "https://contentitvedant.github.io/Railway_Booking/index.html"
+
+try:
+    response = requests.get(url, timeout=15)
+    response.raise_for_status()
+
+    print("Status Code:", response.status_code)
+    print("Page Fetched Successfully")
+
+except requests.exceptions.RequestException as e:
+    print("Website Error:", e)
+
+
+# --------------------------------------------------
+# PART 2: DISPLAY TRAIN NUMBERS
+# --------------------------------------------------
+
+url = "https://contentitvedant.github.io/Railway_Booking/trains.html"
+
+try:
+    response = requests.get(url, timeout=15)
+    response.raise_for_status()
+
+    soup = BeautifulSoup(response.text, "html.parser")
+
+    train_numbers = soup.find_all(class_="train-number")
+
+    print("\nTrain Numbers on IndRail:")
+    print("=" * 30)
+
+    for item in train_numbers:
+        print(item.get_text(strip=True))
+
+except requests.exceptions.RequestException as e:
+    print("Error:", e)
+
+
+# --------------------------------------------------
+# PART 3: RAILWAY SCRAPER CLASS
+# --------------------------------------------------
+
+class RailwayScraper:
+
+    def __init__(self):
+        self.base_url = (
+            "https://contentitvedant.github.io/Railway_Booking/"
+        )
+
+        self.session = requests.Session()
+
+    # Fetch website page
+
+    def get_soup(self, page):
+
+        url = self.base_url + page
+
+        response = self.session.get(url, timeout=15)
+        response.raise_for_status()
+
+        soup = BeautifulSoup(response.text, "html.parser")
+
+        print("Fetched:", url, "| Status:", response.status_code)
+
+        return soup
+
+    # --------------------------------------------------
+    # PART 4: GET TRAIN SCHEDULE
+    # --------------------------------------------------
+
+    def get_train_schedule(self):
+
+        soup = self.get_soup("trains.html")
+
+        table = soup.find(id="train-schedule-table")
+
+        if table is None:
+            raise ValueError("Train schedule table not found.")
+
+        tbody = table.find("tbody")
+
+        if tbody is None:
+            raise ValueError("Train schedule tbody not found.")
+
+        rows = tbody.find_all("tr")
+
+        trains = []
+
+        for row in rows:
+
+            cells = row.find_all("td")
+
+            if len(cells) < 7:
+                continue
+
+            trains.append({
+
+                "train_no": cells[0].get_text(strip=True),
+
+                "train_name": cells[1].get_text(strip=True),
+
+                "from": cells[2].get_text(strip=True),
+
+                "to": cells[3].get_text(strip=True),
+
+                "departure": cells[4].get_text(strip=True),
+
+                "arrival": cells[5].get_text(strip=True),
+
+                "duration": cells[6].get_text(strip=True)
+
+            })
+
+        return trains
+
+    # --------------------------------------------------
+    # PART 5: GET PASSENGER RECORDS
+    # --------------------------------------------------
+
+    def get_passengers(self):
+
+        soup = self.get_soup("passengers.html")
+
+        table = soup.find(id="passenger-records-table")
+
+        if table is None:
+            raise ValueError("Passenger records table not found.")
+
+        tbody = table.find("tbody")
+
+        if tbody is None:
+            raise ValueError("Passenger records tbody not found.")
+
+        rows = tbody.find_all("tr")
+
+        passengers = []
+
+        for row in rows:
+
+            name = row.find(class_="passenger-name")
+            date = row.find(class_="journey-date")
+            travel_class = row.find(class_="travel-class")
+            seat = row.find(class_="seat-number")
+            fare = row.find(class_="fare")
+
+            if not all([name, date, travel_class, seat, fare]):
+                continue
+
+            passengers.append({
+
+                "pnr": row.get("data-pnr", ""),
+
+                "name": name.get_text(strip=True),
+
+                "date": date.get_text(strip=True),
+
+                "class": travel_class.get_text(strip=True),
+
+                "seat": seat.get_text(strip=True),
+
+                "fare": fare.get_text(strip=True)
+
+            })
+
+        return passengers
+
+    # --------------------------------------------------
+    # PART 6: GET SEAT AVAILABILITY
+    # --------------------------------------------------
+
+    def get_seat_availability(self):
+
+        soup = self.get_soup("seat-availability.html")
+
+        table = soup.find(id="seat-availability-table")
+
+        if table is None:
+            raise ValueError("Seat availability table not found.")
+
+        tbody = table.find("tbody")
+
+        if tbody is None:
+            raise ValueError("Seat availability tbody not found.")
+
+        rows = tbody.find_all("tr")
+
+        available = []
+
+        for row in rows:
+
+            train_name = row.find(class_="train-name")
+            seats_sl = row.find(class_="seats-sl")
+            seats_3a = row.find(class_="seats-3a")
+            seats_2a = row.find(class_="seats-2a")
+            seats_1a = row.find(class_="seats-1a")
+
+            if not all([
+                train_name,
+                seats_sl,
+                seats_3a,
+                seats_2a,
+                seats_1a
+            ]):
+                continue
+
+            available.append({
+
+                "train_no": row.get("data-train", ""),
+
+                "train_name": train_name.get_text(strip=True),
+
+                "seats_sl": seats_sl.get_text(strip=True),
+
+                "seats_3a": seats_3a.get_text(strip=True),
+
+                "seats_2a": seats_2a.get_text(strip=True),
+
+                "seats_1a": seats_1a.get_text(strip=True)
+
+            })
+
+        return available
+
+
+# --------------------------------------------------
+# PART 7: CREATE SCRAPER OBJECT
+# --------------------------------------------------
+
+scraper = RailwayScraper()
+
+
+# --------------------------------------------------
+# PART 8: DISPLAY TRAIN SCHEDULE
+# --------------------------------------------------
+
+print("\n--- TRAIN SCHEDULE ---")
+
+trains = scraper.get_train_schedule()
+
+for train in trains:
+
+    print(
+        train["train_no"], "|",
+        train["train_name"], "|",
+        train["from"], "->",
+        train["to"], "|",
+        train["duration"]
+    )
+
+
+# --------------------------------------------------
+# PART 9: DISPLAY PASSENGER RECORDS
+# --------------------------------------------------
+
+print("\n--- PASSENGER RECORDS ---")
+
+passengers = scraper.get_passengers()
+
+for passenger in passengers:
+
+    print(
+        "PNR:", passenger["pnr"], "|",
+        "Name:", passenger["name"], "|",
+        "Class:", passenger["class"], "|",
+        "Seat:", passenger["seat"]
+    )
+
+
+# --------------------------------------------------
+# PART 10: DISPLAY SEAT AVAILABILITY
+# --------------------------------------------------
+
+print("\n--- SEAT AVAILABILITY ---")
+
+seats = scraper.get_seat_availability()
+
+for seat in seats:
+
+    print(
+        "Train", seat["train_no"], "-",
+        seat["train_name"], "|",
+        "SL:", seat["seats_sl"], "|",
+        "3A:", seat["seats_3a"], "|",
+        "2A:", seat["seats_2a"], "|",
+        "1A:", seat["seats_1a"]
+    )
+
+
+# --------------------------------------------------
+# PART 11: SAVE TRAIN SCHEDULE IN TXT FILE
+# --------------------------------------------------
+
+with open("train_schedule.txt", "w", encoding="utf-8") as file:
+
+    for train in trains:
+
+        file.write(
+            train["train_no"] +
+            " - " +
+            train["train_name"] +
+            "\n"
+        )
+
+print("\nTrain schedule saved successfully.")
+
+
+# --------------------------------------------------
+# PART 12: READ TRAIN SCHEDULE TXT FILE
+# --------------------------------------------------
+
+with open("train_schedule.txt", "r", encoding="utf-8") as file:
+
+    print("\nStored Train Schedule")
+    print("=" * 40)
+
+    print(file.read())
+
+
+# --------------------------------------------------
+# PART 13: SAVE TRAIN SCHEDULE IN CSV FILE
+# --------------------------------------------------
+
+with open(
+    "train_schedule.csv",
+    "w",
+    newline="",
+    encoding="utf-8"
+) as file:
+
+    writer = csv.writer(file)
+
+    writer.writerow([
+        "Train Number",
+        "Train Name",
+        "From",
+        "To",
+        "Departure",
+        "Arrival",
+        "Duration"
+    ])
+
+    for train in trains:
+
+        writer.writerow([
+            train["train_no"],
+            train["train_name"],
+            train["from"],
+            train["to"],
+            train["departure"],
+            train["arrival"],
+            train["duration"]
+        ])
+
+print("\nCSV file created successfully.")
+
+
+# --------------------------------------------------
+# PART 14: CLOSE SESSION
+# --------------------------------------------------
+
+scraper.session.close()
+
+print("\nAll operations completed successfully!")
+
+
